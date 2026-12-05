@@ -115,7 +115,12 @@ func main() {
 
 	addr := firstNonEmpty(os.Getenv("QCAP_REGISTRY_ADDR"), ":8080")
 	log.Printf("registry listening on %s; store dir: %s; index: %s", addr, storeDir, indexPath)
-	log.Fatal(http.ListenAndServe(addr, reg.handler()))
+	log.Fatal(reg.server(addr).ListenAndServe())
+}
+
+// Bound slow headers, uploads, responses and idle keep-alive connections.
+func (r *Registry) server(addr string) *http.Server {
+	return &http.Server{Addr: addr, Handler: r.handler(), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 5 * time.Minute, WriteTimeout: 5 * time.Minute, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 1 << 20}
 }
 
 func (r *Registry) handler() http.Handler {

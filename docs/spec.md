@@ -46,8 +46,7 @@ which signs only the Merkle-root string. The Go registry accepts those seeds
 for backward compatibility. The current Rust CLI accepts only
 `ed25519:manifest`; it cannot verify the legacy seeds.
 
-Current readers deserialize additive manifest fields using defaults, but they
-do not consistently reject unknown schema versions. Producers MUST emit one
+Current readers deserialize additive manifest fields using defaults. The hardened Rust CLI accepts only the `0.1.0` plaintext and `0.2.0` encrypted profiles; the registry does not consistently reject unknown schema versions. Producers MUST emit one
 of the profiles above. Consumers MUST NOT infer compatibility merely because
 JSON deserialization succeeds.
 
@@ -375,9 +374,7 @@ identity-id = 16HEXDIG
 ```
 
 Values are not escaped. `|`, `;`, carriage return, and line feed therefore
-MUST NOT occur in producer-supplied values. The current parser defaults a
-missing path to `*`, requires a non-empty audience, ignores unknown caveats,
-and uses the last occurrence of a repeated `path` or `aud` caveat. Producers
+MUST NOT occur in producer-supplied values. The hardened CLI parser requires exactly `read;path=<nonempty>;aud=<16 hex characters>` in that order. Missing, repeated, unknown, reordered or delimiter-injected caveats are rejected. Producers
 MUST use the canonical order above; consumers SHOULD reject non-canonical or
 ambiguous forms until structured capability signing replaces this encoding.
 
@@ -506,6 +503,10 @@ The registry validates archive structure, required manifest fields, manifest
 signature, and equality between the manifest and signature-bundle root fields
 before persistence. It does not decrypt payloads, recompute the payload Merkle
 tree, or evaluate capabilities.
+
+### 11.1 CLI resource and output policy
+
+The CLI enforces 512 MiB archive input, 10,000 entries, 64 MiB per expanded entry, 1 MiB manifest/signature documents and 2 GiB total declared expansion. Payload reads and actual aggregate verification output are bounded too. `open` snapshots input, requires a new output directory, and stages output before publication. Existing output directories are rejected, including symlinks. Use a trusted destination parent; concurrent hostile replacement of ancestor directories is outside this protection.
 
 ## 12. Known compatibility and security limits
 

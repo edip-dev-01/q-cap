@@ -513,3 +513,10 @@ func assertNoTemporaryFiles(t *testing.T, dir string) {
 		t.Fatalf("walk temp directory: %v", err)
 	}
 }
+
+func TestServerHasBoundedTimeouts(t *testing.T) {
+	s := (&Registry{}).server(":0")
+	if s.ReadHeaderTimeout <= 0 || s.ReadTimeout <= 0 || s.WriteTimeout <= 0 || s.IdleTimeout <= 0 || s.MaxHeaderBytes <= 0 {
+		t.Fatal("server must bound connection resources")
+	}
+}

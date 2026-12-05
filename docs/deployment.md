@@ -66,6 +66,10 @@ For a remote image, set `image.repository` and either an immutable `image.tag` o
 
 The chart creates a `ReadWriteOnce` persistent volume claim by default. Set `persistence.existingClaim` to reuse a managed claim, or set `persistence.enabled=false` only for disposable testing. Readiness and liveness probes use `/health`.
 
+## Connection budgets
+
+The registry bounds header reads to 10 seconds, request reads and response writes to five minutes, idle keep-alive to 60 seconds, and headers to 1 MiB. Slow transfers may fail; deploy ingress/rate/concurrency controls appropriate to your environment.
+
 ## Production boundaries
 
 The current registry is a hardened prototype, not a horizontally scalable production service:

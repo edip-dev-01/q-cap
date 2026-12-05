@@ -1,7 +1,5 @@
 use std::fs;
-#[cfg(unix)]
-use std::io::Write;
-use std::io::{IsTerminal, Read};
+use std::io::{IsTerminal, Read, Write};
 use std::path::{Component, Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -26,6 +24,12 @@ use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 use zip::read::ZipArchive;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
+
+const MAX_ARCHIVE_BYTES: u64 = 512 * 1024 * 1024;
+const MAX_ENTRY_BYTES: u64 = 64 * 1024 * 1024;
+const MAX_METADATA_BYTES: u64 = 1024 * 1024;
+const MAX_EXPANDED_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+const MAX_ARCHIVE_ENTRIES: usize = 10_000;
 
 const IDENTITY_FORMAT: &str = "qcap-encrypted-identity-v1";
 const IDENTITY_CIPHER: &str = "xchacha20poly1305";
@@ -639,7 +643,15 @@ fn grant(
     let report = verify_archive(file)?;
     let issuer: Identity = read_json(issuer_path)?;
     let issuer_passphrase = identity_passphrase(&issuer, passphrase_file)?;
+    if [allow, path, audience, expires]
+        .iter()
+        .any(|value| value.contains(['|', ';', '\r', '\n']))
+    {
+        return Err("capability values contain reserved delimiters".into());
+    }
     let allow_spec = format!("{allow};path={path};aud={audience}");
+    Access::parse(&allow_spec)?;
+    enforce_expiry(expires)?;
     let cap = CapabilityToken::grant(
         &report.manifest.merkle_root,
         &allow_spec,
@@ -721,6 +733,15 @@ fn open_archive(
     out: &Path,
     passphrase_file: Option<&Path>,
 ) -> Result<()> {
+    let mut snapshot = tempfile::NamedTempFile::new()?;
+    let copied = std::io::copy(
+        &mut fs::File::open(file)?.take(MAX_ARCHIVE_BYTES + 1),
+        &mut snapshot,
+    )?;
+    if copied > MAX_ARCHIVE_BYTES {
+        return Err("archive exceeds size limit".into());
+    }
+    let file = snapshot.path();
     let report = verify_archive(file)?;
     let identity: Identity = read_json(identity_path)?;
     let cap: CapabilityToken = read_json(cap_path)?;
@@ -750,21 +771,34 @@ fn open_archive(
     }
     enforce_expiry(&cap.expires)?;
 
+    if fs::symlink_metadata(out).is_ok() {
+        return Err("output must be a new directory".into());
+    }
+    let parent = out
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    fs::create_dir_all(parent)?;
+    let staged = tempfile::Builder::new()
+        .prefix(".qcap-export-")
+        .tempdir_in(parent)?;
     if report.manifest.encrypted {
         let identity_passphrase = identity_passphrase(&identity, passphrase_file)?;
-        fs::create_dir_all(out)?;
         open_encrypted(
             file,
             &report.manifest,
             &identity,
             identity_passphrase.as_ref().map(|value| value.as_str()),
             &access,
-            out,
+            staged.path(),
         )?;
     } else {
-        fs::create_dir_all(out)?;
-        open_plain(file, &access, out)?;
+        open_plain(file, &access, staged.path())?;
     }
+    if fs::symlink_metadata(out).is_ok() {
+        return Err("output appeared during export".into());
+    }
+    fs::rename(staged.path(), out)?;
     println!("Open: OK\n- exported to: {}", out.display());
     Ok(())
 }
@@ -789,17 +823,26 @@ fn open_encrypted(
     let content_key = unwrap_content_key(stanza, package_id, identity, passphrase)?;
 
     let f = fs::File::open(file)?;
+    if f.metadata()?.len() > MAX_ARCHIVE_BYTES {
+        return Err("archive exceeds size limit".into());
+    }
     let mut zip = ZipArchive::new(f)?;
     zip.validate_header_consistency()?;
+    validate_archive_limits(&mut zip)?;
     let mut exported = 0usize;
     for spec in &manifest.files {
         if !access.allows_path(&spec.path) {
             continue;
         }
         let zip_name = format!("payload/{}", spec.path);
-        let mut entry = zip.by_name(&zip_name)?;
+        let entry = zip.by_name(&zip_name)?;
         let mut ciphertext = Vec::new();
-        entry.read_to_end(&mut ciphertext)?;
+        entry
+            .take(MAX_ENTRY_BYTES + 1)
+            .read_to_end(&mut ciphertext)?;
+        if ciphertext.len() as u64 > MAX_ENTRY_BYTES {
+            return Err("payload entry exceeds size limit".into());
+        }
         if blake3_prefixed(&ciphertext) != spec.ciphertext_hash {
             return Err(format!("ciphertext hash mismatch: {}", spec.path).into());
         }
@@ -816,11 +859,15 @@ fn open_encrypted(
 
 fn open_plain(file: &Path, access: &Access, out: &Path) -> Result<()> {
     let f = fs::File::open(file)?;
+    if f.metadata()?.len() > MAX_ARCHIVE_BYTES {
+        return Err("archive exceeds size limit".into());
+    }
     let mut zip = ZipArchive::new(f)?;
     zip.validate_header_consistency()?;
+    validate_archive_limits(&mut zip)?;
     let mut exported = 0usize;
     for i in 0..zip.len() {
-        let mut entry = zip.by_index(i)?;
+        let entry = zip.by_index(i)?;
         let name = entry.name()?.into_owned();
         if !name.starts_with("payload/") || entry.is_dir() {
             continue;
@@ -830,7 +877,10 @@ fn open_plain(file: &Path, access: &Access, out: &Path) -> Result<()> {
             continue;
         }
         let mut bytes = Vec::new();
-        entry.read_to_end(&mut bytes)?;
+        entry.take(MAX_ENTRY_BYTES + 1).read_to_end(&mut bytes)?;
+        if bytes.len() as u64 > MAX_ENTRY_BYTES {
+            return Err("payload entry exceeds size limit".into());
+        }
         write_safe(out, rel, &bytes)?;
         exported += 1;
     }
@@ -840,25 +890,100 @@ fn open_plain(file: &Path, access: &Access, out: &Path) -> Result<()> {
     Ok(())
 }
 
+fn validate_archive_limits(zip: &mut ZipArchive<fs::File>) -> Result<()> {
+    if zip.has_duplicate_names() || zip.has_overlapping_entries()? {
+        return Err("duplicate or overlapping archive records".into());
+    }
+    if zip.len() > MAX_ARCHIVE_ENTRIES {
+        return Err("too many archive entries".into());
+    }
+    let mut seen = std::collections::HashSet::new();
+    let mut total = 0u64;
+    for i in 0..zip.len() {
+        let entry = zip.by_index(i)?;
+        let name = entry.name()?.into_owned();
+        let clean = name.strip_suffix('/').unwrap_or(&name);
+        if clean.is_empty()
+            || clean.contains(['\\', ':'])
+            || clean.chars().any(|c| c.is_control())
+            || clean
+                .split('/')
+                .any(|s| s.is_empty() || s == "." || s == "..")
+        {
+            return Err("unsafe archive entry path".into());
+        }
+        if !seen.insert(clean.to_string()) {
+            return Err("duplicate archive entry".into());
+        }
+        if clean != "manifest.json"
+            && clean != "payload"
+            && clean != "meta"
+            && clean != "signatures"
+            && !clean.starts_with("payload/")
+            && !clean.starts_with("meta/")
+            && !clean.starts_with("signatures/")
+        {
+            return Err("entry outside archive layout".into());
+        }
+        if let Some(mode) = entry.unix_mode() {
+            if mode & 0o170000 == 0o120000 {
+                return Err("archive symlinks are not supported".into());
+            }
+        }
+        let limit = if clean == "manifest.json" || clean == "signatures/manifest.sig.json" {
+            MAX_METADATA_BYTES
+        } else {
+            MAX_ENTRY_BYTES
+        };
+        total = total
+            .checked_add(entry.size())
+            .ok_or("archive size overflow")?;
+        if entry.size() > limit || total > MAX_EXPANDED_BYTES {
+            return Err("archive exceeds expanded size limit".into());
+        }
+    }
+    Ok(())
+}
+
 fn verify_archive(file: &Path) -> Result<VerifyReport> {
     let f = fs::File::open(file)?;
+    if f.metadata()?.len() > MAX_ARCHIVE_BYTES {
+        return Err("archive exceeds size limit".into());
+    }
     let mut zip = ZipArchive::new(f)?;
     zip.validate_header_consistency()?;
+    validate_archive_limits(&mut zip)?;
     let (manifest, manifest_bytes) = read_manifest(&mut zip)?;
     let signature = read_signature(&mut zip)?;
     verify_manifest_signature(&signature, &manifest_bytes)?;
+    if !matches!(
+        (manifest.schema_version.as_str(), manifest.encrypted),
+        ("0.1.0", false) | ("0.2.0", true)
+    ) {
+        return Err("unsupported archive schema/profile".into());
+    }
 
     let tmp = tempdir()?;
     let mut payload_files = 0usize;
+    let mut expanded = 0u64;
     for i in 0..zip.len() {
-        let mut entry = zip.by_index(i)?;
+        let entry = zip.by_index(i)?;
         let name = entry.name()?.into_owned();
         if !name.starts_with("payload/") || entry.is_dir() {
             continue;
         }
         let rel = &name[8..];
         let mut bytes = Vec::new();
-        entry.read_to_end(&mut bytes)?;
+        entry.take(MAX_ENTRY_BYTES + 1).read_to_end(&mut bytes)?;
+        if bytes.len() as u64 > MAX_ENTRY_BYTES {
+            return Err("payload entry exceeds size limit".into());
+        }
+        expanded = expanded
+            .checked_add(bytes.len() as u64)
+            .ok_or("expanded size overflow")?;
+        if expanded > MAX_EXPANDED_BYTES {
+            return Err("expanded payload exceeds limit".into());
+        }
         write_safe(tmp.path(), rel, &bytes)?;
         payload_files += 1;
     }
@@ -1158,17 +1283,24 @@ impl Access {
     fn parse(input: &str) -> Result<Self> {
         let mut parts = input.split(';');
         let operation = parts.next().unwrap_or_default().to_string();
-        let mut path = "*".to_string();
-        let mut audience = String::new();
-        for part in parts {
-            if let Some(value) = part.strip_prefix("path=") {
-                path = value.to_string();
-            } else if let Some(value) = part.strip_prefix("aud=") {
-                audience = value.to_string();
-            }
-        }
-        if audience.is_empty() {
-            return Err("capability missing audience".into());
+        let path = parts
+            .next()
+            .and_then(|p| p.strip_prefix("path="))
+            .ok_or("missing canonical path caveat")?
+            .to_string();
+        let audience = parts
+            .next()
+            .and_then(|p| p.strip_prefix("aud="))
+            .ok_or("missing canonical audience caveat")?
+            .to_string();
+        if operation != "read"
+            || path.is_empty()
+            || audience.len() != 16
+            || !audience.bytes().all(|b| b.is_ascii_hexdigit())
+            || parts.next().is_some()
+            || input.contains(['|', '\r', '\n'])
+        {
+            return Err("invalid or ambiguous capability caveats".into());
         }
         Ok(Self {
             operation,
@@ -1259,17 +1391,23 @@ fn derive_wrap_key(shared: &[u8; 32], package_id: &str) -> [u8; 32] {
 }
 
 fn read_manifest(zip: &mut ZipArchive<fs::File>) -> Result<(QcapManifest, Vec<u8>)> {
-    let mut mf = zip.by_name("manifest.json")?;
+    let mf = zip.by_name("manifest.json")?;
     let mut bytes = Vec::new();
-    mf.read_to_end(&mut bytes)?;
+    mf.take(MAX_METADATA_BYTES + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > MAX_METADATA_BYTES {
+        return Err("manifest exceeds size limit".into());
+    }
     let manifest = QcapManifest::from_json_bytes(&bytes)?;
     Ok((manifest, bytes))
 }
 
 fn read_signature(zip: &mut ZipArchive<fs::File>) -> Result<QcapSignatureBundle> {
-    let mut sf = zip.by_name("signatures/manifest.sig.json")?;
+    let sf = zip.by_name("signatures/manifest.sig.json")?;
     let mut s = String::new();
-    sf.read_to_string(&mut s)?;
+    sf.take(MAX_METADATA_BYTES + 1).read_to_string(&mut s)?;
+    if s.len() as u64 > MAX_METADATA_BYTES {
+        return Err("signature exceeds size limit".into());
+    }
     Ok(serde_json::from_str(&s)?)
 }
 
@@ -1433,7 +1571,12 @@ fn write_safe(root: &Path, rel: &str, bytes: &[u8]) -> Result<()> {
     if let Some(parent) = dest.parent() {
         fs::create_dir_all(parent)?;
     }
-    fs::write(dest, bytes)?;
+    // Never overwrite aliases, existing files, or link targets during extraction.
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(dest)?;
+    file.write_all(bytes)?;
     Ok(())
 }
 
@@ -1589,5 +1732,103 @@ mod identity_tests {
             PublicKey::from(&identity.encryption_secret(None).unwrap()).to_bytes(),
             encryption_public.to_bytes()
         );
+    }
+}
+
+#[cfg(test)]
+mod archive_security_tests {
+    use super::*;
+    use std::io::Write;
+    fn fixture(name: &str, bytes: &[u8]) -> tempfile::NamedTempFile {
+        let f = tempfile::NamedTempFile::new().unwrap();
+        let mut z = zip::ZipWriter::new(f.reopen().unwrap());
+        z.start_file(name, zip::write::SimpleFileOptions::default())
+            .unwrap();
+        z.write_all(bytes).unwrap();
+        z.finish().unwrap();
+        f
+    }
+    #[test]
+    fn rejects_oversized_manifest_before_parsing() {
+        let f = fixture(
+            "manifest.json",
+            &vec![b' '; MAX_METADATA_BYTES as usize + 1],
+        );
+        let mut z = ZipArchive::new(f.reopen().unwrap()).unwrap();
+        assert!(validate_archive_limits(&mut z).is_err());
+    }
+    #[test]
+    fn rejects_unsafe_and_out_of_layout_entries() {
+        for name in [
+            "payload/../escape",
+            "payload//alias",
+            "payload/./alias",
+            "payload/C:stream",
+            "outside.txt",
+        ] {
+            let f = fixture(name, b"x");
+            let mut z = ZipArchive::new(f.reopen().unwrap()).unwrap();
+            assert!(validate_archive_limits(&mut z).is_err(), "{name}");
+        }
+    }
+    #[test]
+    fn rejects_ambiguous_capability_caveats() {
+        for value in [
+            "read;aud=0123456789abcdef",
+            "read;path=a;path=*;aud=0123456789abcdef",
+            "read;path=*;aud=0123456789abcdef;unknown=x",
+            "read;path=;aud=0123456789abcdef",
+        ] {
+            assert!(Access::parse(value).is_err());
+        }
+        assert!(Access::parse("read;path=reports/*;aud=0123456789abcdef").is_ok());
+    }
+    #[test]
+    fn refuses_existing_extraction_file() {
+        let dir = tempdir().unwrap();
+        write_safe(dir.path(), "a.txt", b"original").unwrap();
+        assert!(write_safe(dir.path(), "a.txt", b"replacement").is_err());
+        assert_eq!(fs::read(dir.path().join("a.txt")).unwrap(), b"original");
+    }
+    #[test]
+    fn rejects_file_directory_name_collision() {
+        let f = tempfile::NamedTempFile::new().unwrap();
+        let mut z = zip::ZipWriter::new(f.reopen().unwrap());
+        z.start_file("payload/a", zip::write::SimpleFileOptions::default())
+            .unwrap();
+        z.write_all(b"x").unwrap();
+        z.add_directory("payload/a/", zip::write::SimpleFileOptions::default())
+            .unwrap();
+        z.finish().unwrap();
+        let mut z = ZipArchive::new(f.reopen().unwrap()).unwrap();
+        assert!(validate_archive_limits(&mut z).is_err());
+    }
+    #[test]
+    fn rejects_duplicate_raw_zip_names() {
+        let f = tempfile::NamedTempFile::new().unwrap();
+        let mut z = zip::ZipWriter::new(f.reopen().unwrap());
+        for name in ["payload/a", "payload/b"] {
+            z.start_file(name, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            z.write_all(b"x").unwrap();
+        }
+        z.finish().unwrap();
+        let mut bytes = fs::read(f.path()).unwrap();
+        for i in 0..bytes.len().saturating_sub(8) {
+            if &bytes[i..i + 9] == b"payload/b" {
+                bytes[i + 8] = b'a';
+            }
+        }
+        fs::write(f.path(), bytes).unwrap();
+        match ZipArchive::new(f.reopen().unwrap()) {
+            Ok(mut z) => assert!(validate_archive_limits(&mut z).is_err()),
+            Err(_) => (),
+        }
+    }
+    #[test]
+    fn accepts_bounded_payload_entry() {
+        let f = fixture("payload/reports/a.txt", b"data");
+        let mut z = ZipArchive::new(f.reopen().unwrap()).unwrap();
+        validate_archive_limits(&mut z).unwrap();
     }
 }

@@ -346,6 +346,70 @@ fn grant_and_open_flow() {
         .success();
     assert!(export_dir.join("a.txt").exists());
     assert!(export_dir.join("b.bin").exists());
+    let before = fs::read(export_dir.join("a.txt")).unwrap();
+    qcap_command()
+        .args([
+            "open",
+            out_qcap.to_str().unwrap(),
+            "--cap",
+            cap.to_str().unwrap(),
+            "--identity",
+            identity.to_str().unwrap(),
+            "--out",
+            export_dir.to_str().unwrap(),
+        ])
+        .assert()
+        .failure();
+    assert_eq!(fs::read(export_dir.join("a.txt")).unwrap(), before);
+    #[cfg(unix)]
+    {
+        let link = root.join("linked-export");
+        std::os::unix::fs::symlink(&export_dir, &link).unwrap();
+        qcap_command()
+            .args([
+                "open",
+                out_qcap.to_str().unwrap(),
+                "--cap",
+                cap.to_str().unwrap(),
+                "--identity",
+                identity.to_str().unwrap(),
+                "--out",
+                link.to_str().unwrap(),
+            ])
+            .assert()
+            .failure();
+        assert_eq!(fs::read(export_dir.join("a.txt")).unwrap(), before);
+    }
+    let denied = root.join("no-matching-output");
+    qcap_command()
+        .args([
+            "grant",
+            out_qcap.to_str().unwrap(),
+            "--issuer",
+            issuer.to_str().unwrap(),
+            "--audience",
+            &audience,
+            "--path",
+            "missing/*",
+            "--out",
+            cap.to_str().unwrap(),
+        ])
+        .assert()
+        .success();
+    qcap_command()
+        .args([
+            "open",
+            out_qcap.to_str().unwrap(),
+            "--cap",
+            cap.to_str().unwrap(),
+            "--identity",
+            identity.to_str().unwrap(),
+            "--out",
+            denied.to_str().unwrap(),
+        ])
+        .assert()
+        .failure();
+    assert!(!denied.exists(), "failed export must not publish output");
 }
 
 #[test]

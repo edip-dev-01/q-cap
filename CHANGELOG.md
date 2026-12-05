@@ -6,6 +6,13 @@ Q-Cap follows [Semantic Versioning](https://semver.org/). Releases before 1.0 ma
 
 ## [Unreleased]
 
+### Security
+
+- Bound CLI archive and metadata reads, reject unsafe/ambiguous archive layouts and unsupported profiles, snapshot verified inputs, and stage exports into new directories with create-new writes.
+- Reject ambiguous capability caveats and delimiter injection during CLI issuance.
+- Bound registry HTTP connection lifetimes and refresh the pinned Alpine runtime image (final scan status is tracked in the security audit report).
+
+
 ### Added
 
 - Argon2id-protected local identity keyfiles with XChaCha20-Poly1305 encryption,
