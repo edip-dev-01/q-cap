@@ -25,7 +25,7 @@ Q-Cap uses cryptographic signatures and a Merkle root as tamper-evident seals.
 
 If someone changes the payload or the manifest, verification should fail.
 
-That does not prove the data is true or legal to use. It proves the package has not changed since it was signed.
+That does not prove the data is true or legal to use. It verifies the signed manifest and payload relative to the embedded signing key, not the identity of its owner. Extra `meta/` files are outside the payload Merkle root and are not automatically authenticated.
 
 ## The Lock
 

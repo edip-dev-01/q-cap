@@ -44,15 +44,15 @@ Full policy: **[SECURITY.md](SECURITY.md)**.
 ```
 core/
   qcap-core/   # Rust library (crypto, Merkle, capabilities – WIP)
-  qcap-cli/    # Rust CLI (demo: hash)
+  qcap-cli/    # Rust CLI (pack/seal, verify, capabilities, revocation, registry I/O)
 services/
-  qcap-registry/  # Go service (REST/gRPC skeleton, health endpoint)
+  qcap-registry/  # Go filesystem registry with upload validation and OIDC/PAT auth
 sdks/
-  ts/          # TypeScript SDK (WASM) stub
+  ts/          # TypeScript stub; no implemented WASM binding
 api/
   proto/       # Protobuf definitions (WIP)
 .github/workflows/  # CI pipelines
-docs/              # Docs stubs
+docs/              # Preview spec, threat model, deployment and usage docs
 ```
 
 ---
@@ -60,8 +60,8 @@ docs/              # Docs stubs
 ## Prerequisites
 
 - **Git** & **GitHub CLI** (`gh auth login`)
-- **Rust** (stable) — install with `rustup`
-- **Go** 1.21+
+- **Rust** (stable, at least 1.88) — install with `rustup`
+- **Go** 1.25+ (CI/container toolchain: 1.27.3)
 - **Node.js** (for the TS SDK)
 - Optional linters: `clippy`, `staticcheck`, `eslint`
 
@@ -88,7 +88,7 @@ gh auth login
 Clone, build, and try the CLI demo:
 
 ```bash
-git clone https://github.com/<YOUR_OWNER>/q-cap
+git clone https://github.com/jvanulde/q-cap.git
 cd q-cap
 cargo build --workspace
 
@@ -108,7 +108,7 @@ Build the TS SDK stub:
 
 ```bash
 cd sdks/ts
-npm install --silent || true
+npm ci
 npm run build
 ```
 
@@ -189,7 +189,7 @@ PR template (recommended in description):
 Common labels:
 - **type**: `bug`, `enhancement`, `documentation`, `security`
 - **area**: `core`, `cli`, `registry`, `sdk`
-- **good-first-issue`, `help-wanted`**
+- **good-first-issue**, **help-wanted**
 
 Please include:
 - Repro steps (exact commands)
@@ -220,7 +220,7 @@ If your change affects **capability semantics**, **crypto primitives**, or **on-
 ## Release process (high-level)
 
 - CI runs build, tests, CodeQL, SBOM, and image scans.
-- Releases are cut from `main` via tags; artifacts and container images are signed (cosign).
+- Canonical `X.Y.Z` tags on `main` drive the signed-artifact release workflow. The `0.2.0` release is source-only; see [release artifacts](docs/release-artifacts.md) for the later workflow, verification, and publication boundaries.
 - SDKs use semantic versioning; server/CLI use pre-1.0 `0.x.y` until the format stabilizes.
 
 ---

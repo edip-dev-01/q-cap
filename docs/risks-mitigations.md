@@ -32,7 +32,9 @@ This document tracks risks for the current prototype and planned mitigations. It
 
 **Current mitigation:** Payload writes reject absolute paths, parent-directory components, root components, platform prefixes, and empty paths.
 
-**Remaining work:** Define a formal path grammar, escaping rules, Unicode normalization, case-sensitivity, deny precedence, and edge-case tests.
+**Current specification:** [spec.md](spec.md#31-payload-path-grammar) defines the portable preview path grammar; section 8.1 specifies case-sensitive matching, no normalization, and the absence of escaping or deny rules.
+
+**Remaining work:** Expand edge-case tests and design any richer escaping, normalization, or deny-policy semantics as versioned changes, not as existing behavior.
 
 ## Cryptographic Compartmentalization
 
@@ -74,6 +76,12 @@ This document tracks risks for the current prototype and planned mitigations. It
 
 **Remaining work:** Add artifact immutability for valid overwrites, namespace control, audit logs, reader auth if needed, durable object storage, production trust policy, and operational monitoring.
 
+## Registry Authentication
+
+**Current mitigation:** OIDC administrators manage scoped, expiring PATs. Public reads, the optional unscoped legacy token, single-process PAT persistence, and backup rollback risks are documented in [registry-auth.md](registry-auth.md) and [threat-model.md](threat-model.md).
+
+**Remaining work:** Reader authorization, tenant isolation, operational audit logs, rate limiting, and production identity provisioning. Test against a real configured provider before deployment; fixture-based tests do not prove production setup.
+
 ## SDK And Ecosystem Claims
 
 **Risk:** The repo can imply SDK maturity that does not exist.
@@ -94,9 +102,9 @@ This document tracks risks for the current prototype and planned mitigations. It
 
 **Risk:** Security language can imply more release assurance than CI provides.
 
-**Current mitigation:** CI runs Rust tests, Go tests, the TypeScript stub build, CodeQL analysis, Trivy repository and registry-image scans, and Syft generation of SPDX and CycloneDX image SBOM artifacts. Canonical release tags build checksummed native CLI archives and a multi-architecture registry image, generate release SBOMs, sign artifacts by digest with keyless Cosign, and publish GitHub provenance/SBOM attestations.
+**Current mitigation:** CI runs Rust tests, Go tests, the TypeScript stub build, CodeQL analysis, Trivy repository and registry-image scans, and Syft generation of SPDX and CycloneDX image SBOM artifacts. The canonical tagged-release workflow is configured to build checksummed CLI archives and a multi-architecture image, generate release SBOMs, sign artifacts with keyless Cosign, and publish GitHub provenance/SBOM attestations. These are configured controls, not evidence of successful publication; see [release artifacts](release-artifacts.md) for the observed release state.
 
-**Remaining work:** Add dependency auditing, verify the first live tagged run end to end, and enforce artifact verification in downstream deployment policy where appropriate.
+**Remaining work:** Maintain existing Trivy dependency scans, consider complementary language-native audits, verify published release signatures and attestations end to end for each release, and enforce artifact verification in downstream deployment policy where appropriate.
 
 ## Future Design Risks
 

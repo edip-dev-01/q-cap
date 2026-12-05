@@ -67,7 +67,7 @@ To get there, the next major work should focus on:
 - canonical signing rules
 - a trust-anchor model
 - key rotation and revocation freshness semantics
-- a formal path policy grammar
+- broader testing of the documented preview path grammar and versioned richer policy semantics
 - production registry validation and audit behavior
 - actual SDKs
 - external cryptographic review

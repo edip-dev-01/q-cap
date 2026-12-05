@@ -11,7 +11,7 @@ Q-Cap ships a multi-stage registry container, Docker Compose configuration for l
 | `QCAP_REGISTRY_ADDR` | `:8080` | HTTP listen address |
 | `QCAP_REGISTRY_STORE` | `/var/lib/qcap` | Artifact and revocation storage directory |
 | `QCAP_REGISTRY_INDEX` | `/var/lib/qcap/index.json` | Persisted JSON index |
-| `QCAP_REGISTRY_TOKEN` | unset | Bearer token required for artifact and revocation publishing |
+| `QCAP_REGISTRY_TOKEN` | unset | Optional legacy bearer credential accepted for both write routes; PATs are an alternative |
 
 Reads are public. Writes are unauthenticated only when neither OIDC nor `QCAP_REGISTRY_TOKEN` is configured. Do not expose an unauthenticated registry to an untrusted network. See [registry authentication](registry-auth.md) for the OIDC admin API and scoped, expiring PATs.
 
@@ -62,7 +62,7 @@ helm upgrade --install qcap-registry deploy/helm/qcap-registry \
   --set auth.existingSecret=qcap-registry-auth
 ```
 
-For a remote image, set `image.repository` and either an immutable `image.tag` or `image.digest`. Configure `imagePullSecrets` when the image registry is private.
+For a remote image, set `image.repository` and either a versioned `image.tag` or immutable `image.digest`. Configure `imagePullSecrets` when the image registry is private.
 
 The chart creates a `ReadWriteOnce` persistent volume claim by default. Set `persistence.existingClaim` to reuse a managed claim, or set `persistence.enabled=false` only for disposable testing. Readiness and liveness probes use `/health`.
 

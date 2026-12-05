@@ -41,7 +41,7 @@ in proxy logs. Use HTTPS between callers and your registry ingress.
 | `DELETE /admin/tokens/<id>` | Revoke a token (204); unknown ID returns 404 |
 
 Creation body (replace the expiry with a future RFC3339 timestamp no more than
-90 days away):
+90 days away; this is a shape example, not a ready-to-submit request):
 
 ```json
 {
@@ -55,7 +55,7 @@ Available scopes are `artifacts:write` and `revocations:write`. An empty scope
 list, unsupported/duplicate scopes, empty name, expired or excessive lifetime,
 unknown JSON fields, and oversized request bodies are rejected. An administrator
 can list and revoke every token; the issuing subject is recorded. Removing that
-  subject from the administrator configuration invalidates its PATs after restart.
+subject from the administrator configuration invalidates its PATs after restart.
 
 Use the returned PAT with the existing CLI `--token` or
 `QCAP_REGISTRY_TOKEN` input for `publish` and `publish-revocations`. No CLI changes

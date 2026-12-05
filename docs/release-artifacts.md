@@ -1,13 +1,12 @@
 # Release artifacts and verification
 
-Q-Cap releases after `0.2.0` are built by
-[`release.yml`](../.github/workflows/release.yml) from a canonical `X.Y.Z` tag.
-The existing `0.2.0` pre-release remains source-only; artifacts are not added
-to an already published tag after the fact.
+[`release.yml`](../.github/workflows/release.yml) defines native builds, signing, and attestations for canonical `X.Y.Z` tag pushes. Workflow configuration is not proof of completed publication.
 
-## Published artifacts
+As checked on 2026-12-05, the published `0.3.0` pre-release has no uploaded GitHub release assets; GitHub-generated source archives are separate. The `0.2.0` pre-release is source-only. Do not assume the example binaries below are available or that image signatures have been verified. A maintainer must inspect the tagged workflow and publication state before announcing downloadable signed artifacts.
 
-Each release publishes native `qcap` CLI archives for:
+## Intended workflow artifacts
+
+A successful complete release-workflow run is configured to publish native `qcap` CLI archives for:
 
 - Linux x86-64
 - Linux ARM64

@@ -37,9 +37,9 @@ Current expiry strings use `unix-seconds:<ts>`.
 
 Current archive signatures cover serialized manifest bytes, and `qcap open` requires capability and revocation signers to match the archive signer.
 
-## Current Open Work
+## Historical Follow-up List
 
-The next implementation and documentation work should focus on:
+The following list records earlier follow-up ideas, not current outstanding tasks. Registry upload validation, CLI/registry integration tests, encrypted keyfiles, a preview path specification, and license/citation files now exist. Consult the current docs and tests before treating any item below as open:
 
 - canonical manifest/token serialization
 - a real trust-anchor model

@@ -19,7 +19,7 @@ The crate is useful for the prototype but is not yet a stable public SDK.
 `core/qcap-cli` implements the current end-to-end demo workflow:
 
 - `hash`: BLAKE3 demo hash
-- `init`: create local development identity JSON
+- `init`: create an encrypted local identity JSON keyfile
 - `pack`: create plaintext signed `.qcap`
 - `seal`: create encrypted signed `.qcap` for one recipient
 - `verify`: verify manifest signature and payload Merkle root
@@ -45,4 +45,8 @@ Rust integration tests cover:
 - sealed package path filtering
 - byte-for-byte GeoPackage export preservation
 
-Remaining test gaps include registry publish/fetch integration, path grammar edge cases, malicious ZIP entries, malformed recipient stanzas, expiry edge cases, and revocation freshness behavior.
+Additional Rust tests cover encrypted keyfiles, wrong passphrases, authenticated identity metadata, conflicting ZIP headers, and legacy seed-header consistency.
+
+`scripts/integration-registry.ps1`, invoked by CI, checks artifact and revocation publish/fetch round trips byte-for-byte. Go tests cover malformed uploads, rejected overwrites, unsafe paths, issuer binding, concurrent index updates, OIDC validation, and PAT scope/expiry/persistence.
+
+Remaining coverage work includes broader path-policy edge cases, malformed recipient stanzas, CLI expiry boundaries, resource-exhaustion cases, and revocation freshness behavior. Existing negative tests do not constitute exhaustive parser or cryptographic review.

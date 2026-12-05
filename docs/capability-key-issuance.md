@@ -16,6 +16,8 @@ This is a deliberately small trust model. It closes the earlier self-signed-toke
 
 ## Current Issuance Flow
 
+These examples assume the CLI is available as `qcap`. Create the recipient identity first with `qcap init --name recipient --out recipient.identity.json`. `<recipient-id>` is the first 16 hex characters of its signing public key. Private-key operations prompt for a passphrase; see [keyfiles](keyfiles.md) for automation. These are prototype audience IDs, not collision-resistant principals.
+
 1. The producer creates an issuer identity:
 
    ```bash

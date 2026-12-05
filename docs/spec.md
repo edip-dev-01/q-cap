@@ -1,6 +1,6 @@
 # Q-Cap Preview Format Specification
 
-This document specifies the wire formats implemented by Q-Cap `0.2.0`. It is
+This document specifies the preview archive profiles implemented by the current source (`0.1.0` plain and `0.2.0` sealed), independently of package release versions. It is
 the interoperability reference for the current prototype, not a stable public
 standard. A future schema revision may replace the signing encodings, identity
 model, path policy, or encryption profile described here.
@@ -110,7 +110,7 @@ Additional rules:
 These rules define the portable subset accepted by both the Rust CLI and Go
 registry. The Rust writer derives paths from the local filesystem, so
 producers are responsible for avoiding platform-specific or non-portable
-names.
+names. This grammar alone does not guarantee filesystem representability on every OS: Windows reserved device names, trailing dots, case-insensitive collisions, and other host restrictions need additional producer discipline.
 
 ## 4. Manifest
 
@@ -484,6 +484,8 @@ provenance requires an external, authenticated binding to the full public key.
 
 ## 11. Validation procedure
 
+The following is a recommended validation checklist, not a claim that every current reader implements every step. In particular, the CLI lacks the registry's explicit resource limits and complete layout/duplicate-entry checks, does not consistently reject unknown schemas, and validates sealed fields as they are used rather than pre-validating every stanza.
+
 A conforming current-profile verifier SHOULD perform these checks before
 exposing payload bytes:
 
@@ -506,6 +508,8 @@ The registry validates archive structure, required manifest fields, manifest
 signature, and equality between the manifest and signature-bundle root fields
 before persistence. It does not decrypt payloads, recompute the payload Merkle
 tree, or evaluate capabilities.
+
+The CLI export helper checks lexical relative paths but does not provide symlink/reparse-point containment for an existing output tree. Use a new, private output directory; do not treat export into an attacker-controlled directory as safe. Export is not transactional: an error after earlier files were written can leave a partial output tree.
 
 ## 12. Known compatibility and security limits
 

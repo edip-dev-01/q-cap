@@ -22,7 +22,7 @@ Artifact validation checks the ZIP layout, safe entry paths, required manifest f
 - `QCAP_REGISTRY_SEED` - backward-compatible alias for `QCAP_REGISTRY_STORE`
 - `QCAP_REGISTRY_INDEX` - index file path, defaults to `<store>/index.json`
 - `QCAP_REGISTRY_ADDR` - listen address, defaults to `:8080`
-- `QCAP_REGISTRY_TOKEN` - when set, publishing artifacts and revocations requires `Authorization: Bearer <token>`
+- `QCAP_REGISTRY_TOKEN` - optional legacy bearer credential accepted for both write routes; configured PATs are also accepted for their scopes. The legacy credential has no scope or expiry enforcement and cannot administer PATs.
 - `QCAP_REGISTRY_OIDC_ISSUER`, `QCAP_REGISTRY_OIDC_CLIENT_ID`, `QCAP_REGISTRY_OIDC_ADMIN_SUBJECTS` - enable OIDC administration and scoped PAT writes; all three are required together
 
 Upload limits are 512 MiB per `.qcap`, 10 MiB per revocation document, 10,000 ZIP entries, and 2 GiB total uncompressed archive size.
@@ -55,7 +55,7 @@ scripts/smoke-registry.sh
 
 ## Container deployment
 
-Build the non-root registry image from this directory:
+Build the non-root registry image from the repository root:
 
 ```sh
 docker build -t qcap-registry:local services/qcap-registry

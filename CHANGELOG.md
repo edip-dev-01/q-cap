@@ -12,6 +12,13 @@ Q-Cap follows [Semantic Versioning](https://semver.org/). Releases before 1.0 ma
   interactive and automation-safe passphrase sources, legacy identity reading,
   and encrypted-identity support across private-key CLI operations.
 
+- OIDC-authenticated registry token administration and scoped, expiring PATs with persisted lifecycle state.
+
+### Changed
+
+- Updated archive-parser dependencies and ZIP header-consistency checks; updated registry authentication dependencies and toolchain.
+- Reconciled current documentation with encrypted keyfiles, authentication boundaries, existing tests, preview path rules, and observed release-publication limits. Historical release sections below describe their release snapshots, not current `main`.
+
 ## [0.3.0] - 2026-10-05
 
 This is a pre-release milestone for the working prototype. The `.qcap` format, CLI output, registry API, and SDK interfaces remain unstable. Package SemVer advances independently of the existing `0.1.0` plain and `0.2.0` sealed archive schema versions.

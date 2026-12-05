@@ -10,7 +10,7 @@ See [CHANGELOG.md](CHANGELOG.md) for release history and compatibility notes.
 
 ## Why Q-Cap?
 
-* **Confidentiality-by-default**: Envelope encryption per file with modern Authentication Encryption with Associated Data (AEAD) for intended recipients.
+* **Optional payload confidentiality**: `seal` encrypts files with Authenticated Encryption with Associated Data (AEAD) using one package content key wrapped for the recipient; `pack` produces plaintext payloads.
 * **Capability-gated export**: Signed capability tokens with expiry, path, and audience checks enforced by the current CLI. The MVP does not yet provide cryptographic per-path compartmentalization.
 * **Integrity & provenance foundation**: BLAKE3 Merkle tree; signed manifest.
 * **Portable**: Single-file `.qcap` artifact; easy to mirror/cdn.
@@ -65,7 +65,7 @@ flowchart LR
 
   %% --- Core Library ---
   subgraph Core["qcap-core (Rust)"]
-    CORE["Crypto • Merkle (BLAKE3) • signed capabilities\nAEAD: XChaCha20-Poly1305 • ed25519 • Argon2id keyfiles"]
+    CORE["Merkle (BLAKE3) • signatures • capability helpers\nEncryption and Argon2id keyfiles live in the CLI"]
   end
 
   %% --- Consumers / SDKs ---
@@ -88,19 +88,19 @@ flowchart LR
   OIDC -.-> API
 
   %% Fetch paths
-  TS -->|fetch by id| API
-  PY -->|fetch by id| API
+  TS -. planned fetch .-> API
+  PY -. planned fetch .-> API
   TS -->|planned download .qcap| API
   PY -->|planned download .qcap| API
 
   %% Open/verify using core semantics
-  TS -->|open • verify| CORE
-  PY -->|open • verify| CORE
+  TS -. planned open / verify .-> CORE
+  PY -. planned open / verify .-> CORE
   CLI -->|open • verify| CORE
 
   %% Revocations
-  REV -->|serve revocations.json| TS
-  REV -->|serve revocations.json| PY
+  REV -. planned SDK consumption .-> TS
+  REV -. planned SDK consumption .-> PY
 
   %% Bindings
   CORE -. planned WASM/FFI .- TS
@@ -121,8 +121,8 @@ flowchart LR
 
 ### Prerequisites
 
-* **Git** and **GitHub CLI** (`gh auth login`)
-* **Rust** (stable, MSVC on Windows)
+* **Git**; **GitHub CLI** is optional for contribution/release operations
+* **Rust** (stable, at least 1.88; MSVC on Windows)
 * **Go** 1.25+ (CI and registry images use patched Go 1.27.3)
 * **Node.js** (optional, for building the TS SDK)
 
@@ -150,7 +150,7 @@ gh auth login
 ## Clone & build
 
 ```bash
-git clone https://github.com/<YOUR_OWNER>/q-cap
+git clone https://github.com/jvanulde/q-cap.git
 cd q-cap
 cargo build --workspace
 ```
@@ -161,7 +161,7 @@ The hash subcommand is a lightweight smoke test for the CLI and core crate:
 
 ```bash
 cargo run -p qcap-cli -- hash "hello world"
-# -> blake3:7d8d... (hash will vary)
+# Output is deterministic for the same input.
 ```
 
 ### MVP demo: sealed package, capability, registry, revocation
@@ -178,13 +178,13 @@ The current MVP demonstrates the core Q-Cap flow locally:
 8. Open only the authorized payload path and verify the GeoPackage exports unchanged.
 9. Revoke the capability and prove the revoked token is blocked.
 
-On Windows PowerShell:
+On Windows PowerShell (the demo deletes its own `target/qcap-demo` directory and stops any process listening on port 8080; use only in a disposable development environment):
 
 ```powershell
 .\scripts\demo.ps1
 ```
 
-Manual equivalent:
+Manual walkthrough (run the long-lived registry command in a separate terminal; replace `<recipient-id>` with the first 16 hex characters of the recipient signing public key and `<issuer-public-key>` with the full issuer signing public key):
 
 ```bash
 export QCAP_KEY_PASSPHRASE='replace-with-a-strong-passphrase'
@@ -239,13 +239,13 @@ scripts/smoke-registry.sh
 
 ### Deploy the registry
 
-The repository includes a multi-stage container image, Docker Compose configuration, and Kubernetes Helm chart. See [`docs/deployment.md`](docs/deployment.md) for local deployment, secrets, persistent storage, production boundaries, and artifact portability. Tagged releases after `0.2.0` publish signed CLI archives and a digest-addressable multi-architecture registry image; see [`docs/release-artifacts.md`](docs/release-artifacts.md) for the asset inventory and verification commands.
+The repository includes a multi-stage container image, Docker Compose configuration, and Kubernetes Helm chart. See [`docs/deployment.md`](docs/deployment.md) for local deployment, secrets, persistent storage, production boundaries, and artifact portability. The tagged-release workflow is configured to publish signed CLI archives and a digest-addressable multi-architecture registry image; publication must be verified separately (the `0.3.0` GitHub release has no uploaded assets as of 2026-12-05); see [`docs/release-artifacts.md`](docs/release-artifacts.md) for the asset inventory and verification commands.
 
 ### Build the TS SDK stub
 
 ```bash
 cd sdks/ts
-npm install --silent || true
+npm ci
 npm run build
 ```
 
@@ -268,10 +268,10 @@ Implemented in the local MVP:
 
 Before calling this a solid MVP release:
 
-* Keep the sealed demo as the canonical acceptance test and run it in CI where practical.
-* Add integration tests for publish/fetch and more edge cases around path filtering, issuer trust, and revoked-token denial.
+* Maintain the sealed demo and CLI/registry round-trip script already run in CI.
+* Expand existing integration and negative tests, especially path-policy edge cases, expiry boundaries, malformed recipient stanzas, and resource limits.
 * Document the CLI output contract well enough for SDKs and automation to rely on it.
-* Remove generated binaries and cache artifacts from commits; keep the repo source-only.
+* Continue excluding generated binaries and caches from source commits.
 * Make security limits explicit: local keyfiles are not KMS/HSM-backed production keys, revocation is soft, and registry auth is token-based.
 * Decide whether the TypeScript SDK remains a stub for MVP or must support inspect/verify before release.
 
@@ -297,7 +297,7 @@ A `.qcap` is currently a **single ZIP file** containing:
 * `signatures/` — detached signatures (ed25519) over the serialized manifest
 
 **Integrity**: BLAKE3 Merkle tree over payload files; the serialized manifest is signed and includes the root.
-**Confidentiality**: XChaCha20-Poly1305 per file; data keys wrapped to recipients.
+**Confidentiality**: XChaCha20-Poly1305 per file using one package content key wrapped for the recipient. Manifests and `meta/` remain plaintext.
 **Capabilities**: signed MVP JSON tokens with expiry, audience, and allowed-path caveats. These are not macaroons yet.
 **Revocation (soft)**: signed `revocations.json` can be published to the registry and checked by clients that opt into revocation lookup.
 
@@ -314,7 +314,7 @@ A `.qcap` is currently a **single ZIP file** containing:
   * Prod: cloud KMS / HSM for issuer roots and rotation docs are planned
 * Supply chain:
 
-  * CI builds and tests Rust, Go, and the TypeScript stub; CodeQL analyzes the source and workflows; Trivy scans the repository and registry image; and Syft publishes SPDX and CycloneDX SBOM artifacts. Workflow tokens default to read-only repository access, and third-party actions are pinned to immutable commits. Tagged releases after `0.2.0` publish checksummed CLI archives and a multi-architecture registry image with keyless Cosign signatures and GitHub provenance/SBOM attestations.
+  * CI builds and tests Rust, Go, and the TypeScript stub; CodeQL analyzes the source and workflows; Trivy scans the repository and registry image; and Syft publishes SPDX and CycloneDX SBOM artifacts. Workflow tokens default to read-only repository access, and third-party actions are pinned to immutable commits. The tagged-release workflow defines checksummed CLI archives and a multi-architecture registry image with keyless Cosign signatures and GitHub provenance/SBOM attestations; configuration does not establish that any particular release completed publication.
 
 > **Important:** Q-Cap’s security depends on proper key handling and capability distribution. Never commit secrets; review `SECURITY.md` before enabling external publication.
 
@@ -333,7 +333,7 @@ The generated file is a valid SQLite-backed GeoPackage with one WGS 84 point fea
 The format supports:
 
 * Transporting **GeoPackage** unchanged inside `.qcap`
-* Embed STAC/OGC metadata in `meta/`
+* Carry application-defined metadata in `meta/`; no STAC/OGC validation is implemented, and these entries are outside the payload Merkle root
 * Preserve arbitrary geospatial payload files inside `.qcap` archives
 
 ---
@@ -398,7 +398,7 @@ For capability-gated open/export behavior, use the sealed MVP demo. The current 
 ## FAQ
 
 **Q: Can I publish `.qcap` files publicly without leaking content?**
-A: Yes—when sealed, payloads are encrypted. Keep manifests private by default unless your policy allows public manifests.
+A: Sealed payload bytes are encrypted, but the manifest remains plaintext inside the downloadable archive, exposing paths and metadata. `meta/` entries are also not confidential. Do not publish an archive whose metadata is sensitive; there is no separate private-manifest mode. Plain `pack` archives expose payload contents too.
 
 **Q: Does Q-Cap replace a Protected B cloud environment?**
-A: Not automatically. It can reduce exposure by encrypting artifacts at rest and in transit, but operational constraints and classification rules still apply. See ADR-0009 once finalized.
+A: Not automatically. It can reduce exposure by encrypting artifacts at rest and in transit, but operational constraints and classification rules still apply. There is no compliance certification or implemented Protected B deployment profile in this repository.

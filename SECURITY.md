@@ -19,7 +19,7 @@ We will acknowledge **within 3 business days** and provide a triage update **wit
 
 We provide security fixes for:
 - `main` (development head)
-- The **latest released minor** (for example, `v0.Y.*` after `v0.(Y+1).0` releases)
+- The **latest released minor** (the newest released `0.Y.*` line, not every older minor)
 
 Older lines receive fixes at the maintainers’ discretion.
 
@@ -88,4 +88,4 @@ their wire format, signing inputs, and schema versions.
 
 Security reports are welcome in **English or French**. When describing impacts, consider diverse user contexts (e.g., accessibility, connectivity limits) so we can prioritize effectively.
 
-*Last updated: 2026-09-28*
+*Documentation reviewed: 2026-12-05. Maintainer response targets above are policy commitments, not measured service guarantees.*

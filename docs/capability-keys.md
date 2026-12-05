@@ -77,7 +77,7 @@ Current path matching is deliberately simple:
 - `reports/*` matches paths with the `reports/` prefix
 - `*.gpkg` matches paths with the `.gpkg` suffix
 
-There is no complete glob grammar yet.
+These rules are formally documented in [the preview specification](spec.md#81-path-pattern-matching). There is no general glob language, escaping, or deny precedence; those would require a separately versioned design.
 
 ## Future Capability Model
 

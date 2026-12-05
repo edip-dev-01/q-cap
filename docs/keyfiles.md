@@ -47,8 +47,7 @@ does not require that recipient's passphrase.
 
 Q-Cap continues to read legacy plaintext identity JSON for migration, but
 `qcap init` no longer creates it. Move existing plaintext
-identities to secure storage and replace them with newly generated encrypted
-identities; there is not yet an in-place migration command.
+identities to secure storage; there is not yet an in-place migration command. Newly generated identities have different keys and cannot decrypt archives sealed to the old recipient or issue capabilities as the old signer. Preserve protected old keys until a deliberate re-sealing/re-issuance migration is complete. Never overwrite the only copy of an identity with `qcap init`.
 
 Encrypted local files reduce the impact of accidental file disclosure. They do
 not replace a strong passphrase, host security, memory protection, key rotation,
