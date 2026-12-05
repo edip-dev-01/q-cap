@@ -20,6 +20,12 @@ Added tests for oversized metadata, unsafe/out-of-layout paths, file/directory c
 
 Local validation passed: 29 Rust tests, Rust formatting, Go tests/vet, TypeScript clean install/build, CLI-to-registry artifact/revocation round trips, and diff whitespace checks. The fixed-port demo was inspected but not run locally because it terminates port-8080 listeners; CI runs it in isolation. No local race or container result is claimed.
 
+## Follow-up image findings
+
+Fork security run [47573503765](https://github.com/edip-dev-01/q-cap/actions/runs/47573503765) at `8534cc1` passed the repository scan and all four CodeQL lanes; the exact branch alert query returned no open alerts. CI run [47573488613](https://github.com/edip-dev-01/q-cap/actions/runs/47573488613) passed, including Linux Rust/race tests, the isolated Windows demo/integration and deployment checks.
+
+The new image no longer reported the earlier musl/zlib findings, but reported seven HIGH package findings in BusyBox/OpenSSL (CVE-2026-140044, CVE-2026-107494 and CVE-2026-124709). The base digest alone was therefore insufficient. The runtime build now applies `apk upgrade --no-cache` against the pinned Alpine release repositories before adding certificates. This intentionally refreshes security packages at build time; the final built digest and SBOM, not just the base digest, identify deployed contents. The final image scan must still pass; no findings were suppressed.
+
 ## Residual risks and audit limits
 
 - One package content key means path capabilities govern compliant CLI export, not cryptographic per-file least privilege.

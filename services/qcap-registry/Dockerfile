@@ -10,7 +10,9 @@ COPY . .
 RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/qcap-registry .
 
 FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
-RUN apk add --no-cache ca-certificates \
+# Apply security fixes from the pinned base release's repositories as well as the base digest.
+RUN apk upgrade --no-cache \
+    && apk add --no-cache ca-certificates \
     && addgroup -S -g 10001 qcap \
     && adduser -S -D -H -u 10001 -G qcap qcap \
     && mkdir -p /var/lib/qcap \
