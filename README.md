@@ -123,7 +123,7 @@ flowchart LR
 
 * **Git** and **GitHub CLI** (`gh auth login`)
 * **Rust** (stable, MSVC on Windows)
-* **Go** 1.25+ (CI and registry images use patched Go 1.27.3)
+* **Go** 1.25+ (CI and registry images use patched Go 1.27.5)
 * **Node.js** (optional, for building the TS SDK)
 
 #### Install on Windows (PowerShell)

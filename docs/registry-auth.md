@@ -87,5 +87,5 @@ require a PAT or the explicitly configured legacy shared token.
   infrastructure, or rate limiting. Use network/ingress controls as appropriate.
 
 The registry requires Go 1.25+ for its OIDC library; CI/container builds use the
-patched Go 1.27.3 toolchain. No live provider or production deployment is created
+patched Go 1.27.5 toolchain. No live provider or production deployment is created
 by enabling these code paths in the repository.

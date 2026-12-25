@@ -26,6 +26,12 @@ Fork security run [47573503765](https://github.com/edip-dev-01/q-cap/actions/run
 
 The new image no longer reported the earlier musl/zlib findings, but reported seven HIGH package findings in BusyBox/OpenSSL (CVE-2026-140044, CVE-2026-107494 and CVE-2026-124709). The base digest alone was therefore insufficient. The runtime build now applies `apk upgrade --no-cache` against the pinned Alpine release repositories before adding certificates. This intentionally refreshes security packages at build time; the final built digest and SBOM, not just the base digest, identify deployed contents. The final image scan must still pass; no findings were suppressed.
 
+## 2026-12-24 refresh
+
+Fresh fork run [51685070502](https://github.com/edip-dev-01/q-cap/actions/runs/51685070502) at `f38d958` passed repository scanning and all CodeQL language jobs, but the image scan reported five HIGH Go standard-library findings: CVE-2026-97044, CVE-2026-97048, CVE-2026-97049, CVE-2026-97050 and CVE-2026-97053. The static registry binary still embedded Go 1.27.3; updating Alpine packages cannot update that runtime.
+
+Updated the builder to Go 1.27.5, pinned its official multi-architecture digest `73ccbb50bd7aee45389a12248d61e76f144a841429551fd6208201b535b09868`, and aligned both Go CI jobs and current toolchain documentation. The official Go release history records the 2026-12-08 security release. No advisory was suppressed. Go tests and vet passed locally with `GOTOOLCHAIN=go1.27.5`; Rust tests/formatting and TypeScript clean install/build also passed. Local actionlint is unavailable. A new exact-head image scan is required before calling these findings cleared.
+
 ## Residual risks and audit limits
 
 - One package content key means path capabilities govern compliant CLI export, not cryptographic per-file least privilege.
